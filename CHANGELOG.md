@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.7-beta (2026-12-17)
+- **PyNifly still found when the Tailor is installed through Vortex.** Vortex's mod installer takes the bundled
+  `io_scene_nifly` folder for a game Data root and flattens it to the mod root while installing, so the usual
+  `pynifly\io_scene_nifly` spot came up empty and the requirements check said "PyNifly missing". The finder now
+  also accepts that flattened layout (the package contents at the staging / game root).
+
 ## 0.9.6-beta (2026-12-17)
 - **Vortex support.** The Tailor now works with a Vortex-managed Skyrim SE modpack as well as MO2. At the first
   start, pick either your MO2 folder or your Vortex staging (cache) folder - the one holding

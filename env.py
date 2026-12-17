@@ -30,7 +30,7 @@ HOME = os.environ.get("UBE_TAILOR_HOME") or os.path.join(
 SETTINGS = os.path.join(HOME, "settings.json")
 OUTPUT_MOD_NAME = "UBE Tailor Output"
 AUTHOR = "Desertravel"
-VERSION = "0.9.6-beta"
+VERSION = "0.9.7-beta"
 GAMES = ("Skyrim Special Edition",)
 GLOBAL_INSTANCES = os.path.join(os.environ.get("LOCALAPPDATA") or "", "ModOrganizer")
 
@@ -890,13 +890,20 @@ def plugin_path(name):
 
 
 def _pynifly_ok(d):
-    return bool(d) and os.path.isfile(os.path.join(d, "io_scene_nifly", "pyn", "pynifly.py"))
+    # Normal layout: <d>\io_scene_nifly\pyn\pynifly.py. Flattened layout: <d>\pyn\pynifly.py.
+    # Installed through Vortex, the bundled io_scene_nifly folder gets taken for a game Data root and
+    # flattened to the mod root (staging folder / game Data), leaving only LICENSE+README in pynifly\.
+    return bool(d) and (os.path.isfile(os.path.join(d, "io_scene_nifly", "pyn", "pynifly.py"))
+                        or os.path.isfile(os.path.join(d, "pyn", "pynifly.py")))
 
 
 def pynifly_candidates():
     import glob
+    import sys
+    parent = os.path.dirname(TOOL)
     out = [S.get("pynifly") or "", os.path.join(TOOL, "pynifly"), os.path.join(TOOL, "lib", "pynifly"),
-           os.path.join(os.path.dirname(TOOL), "pynifly")]
+           TOOL, os.path.join(parent, "pynifly"), parent,
+           os.path.dirname(sys.executable), os.path.dirname(os.path.dirname(sys.executable))]
     appdata = os.environ.get("APPDATA") or ""
     if appdata:                                     # PyNifly installed in Blender (add-on or 4.2+ extension)
         for pat in (r"Blender Foundation\Blender\*\scripts\addons",
@@ -906,7 +913,8 @@ def pynifly_candidates():
 
 
 def find_pynifly():
-    """Folder that holds PyNifly's io_scene_nifly package, or None."""
+    """Folder that holds PyNifly's io_scene_nifly package (or, when Vortex flattened it on install, the
+    package contents themselves), or None."""
     return next((os.path.normpath(d) for d in pynifly_candidates() if _pynifly_ok(d)), None)
 
 

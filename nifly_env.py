@@ -25,8 +25,11 @@ if PYNIFLY is None:
 
 if "io_scene_nifly" not in sys.modules:
     sys.path.insert(0, PYNIFLY)
+    _pkg_dir = os.path.join(PYNIFLY, "io_scene_nifly")
+    if not os.path.isdir(_pkg_dir):   # flattened layout (installed through Vortex): PYNIFLY is the package itself
+        _pkg_dir = PYNIFLY
     _pkg = types.ModuleType("io_scene_nifly")
-    _pkg.__path__ = [os.path.join(PYNIFLY, "io_scene_nifly")]
+    _pkg.__path__ = [_pkg_dir]
     sys.modules["io_scene_nifly"] = _pkg
     for _sub in ("osd", "tri"):
         _m = types.ModuleType("io_scene_nifly." + _sub)
