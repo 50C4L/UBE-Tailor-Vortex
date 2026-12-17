@@ -1,7 +1,8 @@
 # UBE Tailor - Copyright (C) 2026 Desertravel. Licensed under the GNU GPL v3 or later (see LICENSE).
 """UBE Tailor, command line.
 
-  python tailor.py setup <MO2 folder> [--profile NAME] [--output DIR]   pick the modpack (once)
+  python tailor.py setup <MO2 folder | Vortex cache folder> [--profile NAME] [--output DIR]
+                                                                    pick the modpack (once)
   python tailor.py check                        what is installed / missing (UBE, references, PyNifly, ...)
   python tailor.py presets                      UBE BodySlide presets; --preset NAME saves the one to use
   python tailor.py scan                         what is converted / pending, per mod
@@ -35,8 +36,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["setup", "check", "presets", "scan", "new", "convert", "qa", "patch", "fix",
                                     "doctor"])
-    ap.add_argument("where", nargs="?", help="setup: the MO2 folder (or its ModOrganizer.ini)")
-    ap.add_argument("--profile", help="setup: MO2 profile (default: the one MO2 has selected)")
+    ap.add_argument("where", nargs="?", help="setup: the MO2 folder (or its ModOrganizer.ini), or the Vortex "
+                                             "staging (cache) folder")
+    ap.add_argument("--manager", choices=["mo2", "vortex"], help="setup: force the manager (default: detect)")
+    ap.add_argument("--profile", help="setup: MO2/Vortex profile (default: the selected / latest used one)")
     ap.add_argument("--output", help="setup: where projects + patch go (default: mods\\" + env.OUTPUT_MOD_NAME + ")")
     ap.add_argument("--fix", action="store_true", help="doctor: repair what the Tailor can repair")
     ap.add_argument("--deep", action="store_true", help="doctor: also look for falling HDT-SMP bones (slow)")
@@ -59,7 +62,7 @@ def main():
                 print(f"      get it: {it.url or '-'}\n      {it.how}")
         return 1 if requirements.missing(items) else 0
     if not env.READY:
-        print("No modpack chosen yet: python tailor.py setup <your MO2 folder>")
+        print("No modpack chosen yet: python tailor.py setup <your MO2 folder or Vortex cache folder>")
         return 1
     global tc
     import tailor_core as tc
@@ -137,7 +140,10 @@ def main():
             for fname, n_mods, n_armo, n_arma, n_m in res:
                 print(f"{fname}: {n_mods} mods, {n_armo} outfits, {n_arma} armor addons, {n_m} masters")
             if not merged_patch.place_in_load_order([r[0] for r in res]):
-                print("  <- MO2 is open: press F5, tick the UBE Tailor plugin(s) and keep them at the bottom")
+                if getattr(env, "BACKEND", None) == "vortex":
+                    print("  <- Vortex is open: close it and press Scan (the Tailor ticks the plugin itself then)")
+                else:
+                    print("  <- MO2 is open: press F5, tick the UBE Tailor plugin(s) and keep them at the bottom")
         print(tc.repoint(a.dry)[-1500:])
     elif a.cmd == "doctor":
         import doctor
@@ -178,15 +184,26 @@ def main():
 
 
 def setup(a):
-    """Pick the modpack: remember its ModOrganizer.ini + profile (+ output folder) in the settings."""
+    """Pick the modpack: remember its manager (MO2 instance or Vortex staging folder) + profile (+ output folder)."""
     where = a.where or ""
-    inis = [where] if where.lower().endswith(".ini") and os.path.isfile(where) else env.inis_in(where) if where else []
-    if not inis:
-        print("No ModOrganizer.ini found there. Modpacks found on this PC:")
-        for ini in env.guesses():
-            print("   ", os.path.dirname(ini))
+    layouts = []
+    if where.lower().endswith(".ini") and os.path.isfile(where):
+        layouts = [env.layout(where, a.profile)]
+    elif where:
+        layouts = env.find_layouts(where)
+    if a.manager:
+        layouts = [x for x in layouts if x.get("manager") == a.manager] or layouts
+    if a.profile and layouts:                      # rebuild the chosen profile into the layout
+        fresh = [env.vortex_layout(x["staging"], a.profile) if x.get("manager") == "vortex"
+                 else env.layout(x["ini"], a.profile) for x in layouts]
+        layouts = fresh
+    if not layouts:
+        print("No ModOrganizer.ini or Vortex staging folder (with vortex.deployment.msgpack) found there. "
+              "Modpacks found on this PC:")
+        for Lx in env.guess_layouts():
+            print(f"    [{Lx['manager']}] {Lx.get('pick_dir')}")
         return 1
-    L = env.layout(inis[0], a.profile)
+    L = layouts[0]
     probs = env.problems(L)
     for p in probs:
         print("!!", p)
@@ -194,13 +211,19 @@ def setup(a):
         print("Profiles:", ", ".join(env.profiles(L)))
         return 1
     s = env.load_settings()
-    s.update(ini=L["ini"], profile=L["profile_name"])
+    if L.get("manager") == "vortex":
+        s.update(manager="vortex", vortex_staging=L["staging"], profile=L["profile_name"])
+        s.pop("ini", None)
+    else:
+        s.update(manager="mo2", ini=L["ini"], profile=L["profile_name"])
+        s.pop("vortex_staging", None)
     if a.output:
         s["output_dir"] = os.path.abspath(a.output)
     else:
         s.pop("output_dir", None)
     env.save_settings(s)
-    print(f"Modpack: {L['instance']}\nGame:    {L['game']}\nProfile: {L['profile_name']}\nOutput:  "
+    print(f"Modpack: {L['instance']} ({'Vortex' if L.get('manager') == 'vortex' else 'MO2'})\n"
+          f"Game:    {L['game']}\nProfile: {L['profile_name']}\nOutput:  "
           f"{s.get('output_dir') or os.path.join(L['mods'], env.OUTPUT_MOD_NAME)}")
     print("Next: python tailor.py check")
     return 0

@@ -46,9 +46,10 @@ def merged_files():
     return sorted(f for f in os.listdir(mp.MOD) if FILE_RX.match(f))
 
 
-def ensure_plugin():
-    """Make the output mod and an empty UBE Tailor.esp when there is none yet, so MO2 lists both from the first
-    start: the user ticks them once (F5 in MO2), the Tailor fills the plugin when outfits are converted.
+def ensure_plugin(log=print):
+    """Make the output mod and an empty UBE Tailor.esp when there is none yet, so the manager lists both from the
+    first start: the user ticks them once (F5 in MO2; under Vortex the Tailor mirrors the output mod into the game
+    folder and ticks the plugin while Vortex is closed), the Tailor fills the plugin when outfits are converted.
     True if it made them now."""
     if merged_files():
         return False
@@ -59,16 +60,17 @@ def ensure_plugin():
                              b"are converted; the tool rebuilds this file.\0")
     with open(os.path.join(mp.MOD, "UBE Tailor.esp"), "wb") as f:
         f.write(struct.pack("<4sIIIIHH", b"TES4", len(tes4), 0x200, 0, 0, 44, 0) + tes4)
+    env.deploy_output(log=log)
     return True
 
 
 def mo2_status():
-    """What MO2 must have for the game and BodySlide to see the Tailor's work: {mod: output mod enabled,
-    unticked: merged files not ticked, files: merged files, mo2: MO2 is running}."""
+    """What the manager must have for the game and BodySlide to see the Tailor's work: {mod: output mod enabled,
+    unticked: merged files not ticked, files: merged files, mo2: the manager (MO2 or Vortex) is running}."""
     files = merged_files()
     on = {p.lower() for p in enabled_plugins()}
     return {"mod": env.output_mod_enabled(), "unticked": [f for f in files if f.lower() not in on], "files": files,
-            "mo2": env.mo2_running()}
+            "mo2": env.manager_running()}
 
 
 def load_state():
@@ -957,32 +959,41 @@ def build(add=(), exclude=(), log=print, add_foreign=()):
     st["ids"] = new_ids
     save_state(st)
     save_shape_names()
+    env.deploy_output(log=log)                       # Vortex: the game folder gets the rebuilt patch
     return result
 
 
 def place_in_load_order(files, drop=()):
     """Enable the output mod, tick the merged files and put them at the end of the load order (after all their
-    masters); remove the drop plugins. Only when MO2 is closed (env.can_edit_profile). True if
-    written (or nothing had to change). Every profile file is backed up first (env.backup)."""
+    masters); remove the drop plugins. Only when the manager is closed (env.can_edit_profile). True if
+    written (or nothing had to change). Every profile file is backed up first (env.backup). Under Vortex the
+    game's own copies of plugins.txt / loadorder.txt (in %LOCALAPPDATA%\\Skyrim Special Edition, the ones the game
+    reads when started outside Vortex) are kept in step."""
     if not env.can_edit_profile():
         return False
     env.enable_output_mod()
     ours = {f.lower() for f in files} | {d.lower() for d in drop}
-    for txt, prefix in (("plugins.txt", "*"), ("loadorder.txt", "")):
-        p = os.path.join(env.PROFILE, txt)
-        if not os.path.isfile(p):
-            continue
-        with open(p, "rb") as f:
-            raw = f.read()
-        nl = "\r\n" if b"\r\n" in raw else "\n"
-        lines = raw.decode("utf-8", "replace").splitlines()
-        keep = [ln for ln in lines if ln.strip().lstrip("*").lower() not in ours]
-        keep += [prefix + f for f in files]
-        if keep == lines:
-            continue
-        env.backup(p)
-        with open(p, "w", encoding="utf-8", newline="") as f:
-            f.write(nl.join(keep) + nl)
+    dirs = [env.PROFILE]
+    if getattr(env, "BACKEND", None) == "vortex":
+        appdata = os.path.join(os.environ.get("LOCALAPPDATA") or "", "Skyrim Special Edition")
+        if os.path.isdir(appdata):
+            dirs.append(appdata)
+    for d in dirs:
+        for txt, prefix in (("plugins.txt", "*"), ("loadorder.txt", "")):
+            p = os.path.join(d, txt)
+            if not os.path.isfile(p):
+                continue
+            with open(p, "rb") as f:
+                raw = f.read()
+            nl = "\r\n" if b"\r\n" in raw else "\n"
+            lines = raw.decode("utf-8", "replace").splitlines()
+            keep = [ln for ln in lines if ln.strip().lstrip("*").lower() not in ours]
+            keep += [prefix + f for f in files]
+            if keep == lines:
+                continue
+            env.backup(p)
+            with open(p, "w", encoding="utf-8", newline="") as f:
+                f.write(nl.join(keep) + nl)
     return True
 
 

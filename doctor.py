@@ -194,8 +194,10 @@ def check(deep=False, log=None):
                            f"built UBE mesh, {gone} point at a UBE mesh that does not exist (invisible piece), {add} "
                            "outfit mod(s) with converted pieces are not in it yet", [], "repoint"))
     if not env.output_mod_enabled() and (conv or merged_patch.merged_files()):
+        what = ("is not mirrored into the game folder" if getattr(env, "BACKEND", None) == "vortex"
+                else "is not enabled in MO2")
         out.append(Finding("output_mod", "fix" if env.can_edit_profile() else "you",
-                           f"The mod '{os.path.basename(env.OUT_MOD)}' (projects + patch) is not enabled in MO2 - "
+                           f"The mod '{os.path.basename(env.OUT_MOD)}' (projects + patch) {what} - "
                            "BodySlide and the game do not see it", [os.path.basename(env.OUT_MOD)], "loadorder"))
 
     can_edit = env.can_edit_profile()
@@ -217,7 +219,8 @@ def check(deep=False, log=None):
         out.append(Finding("undone", "fix" if can_edit else "you",
                            f"{p} loads after the Tailor's patch and undoes the UBE version of {n} armor(s) - UBE "
                            f"characters see nothing of them. Keep the UBE Tailor files at the very bottom of the load "
-                           f"order, below {p} (in MO2's Plugins list, drag {p} above UBE Tailor.esp)",
+                           f"order, below {p} (in {env.MANAGER}'s Plugins list, drag {p} above UBE Tailor.esp; under "
+                           "Vortex: close Vortex and press Scan here, or sort with LOOT and press Scan)",
                            [p], "loadorder"))
 
     graded = [(i, db.get(i["set"], {}).get("qa", {})) for i in conv]
@@ -315,6 +318,9 @@ def fix(findings, preset=None, workers=6, log=print, stop=None):
         if merged_patch.place_in_load_order(files):
             log(f"   mod '{os.path.basename(env.OUT_MOD)}' enabled, " + (", ".join(files) or "no plugin yet")
                 + " ticked at the end of the load order")
+        elif getattr(env, "BACKEND", None) == "vortex":
+            log(f"   Vortex is open: close it and press Scan (the Tailor then ticks "
+                + ", ".join(files) + " at the bottom of the load order itself)")
         else:
             log(f"   MO2 is open: press F5 in MO2, enable the mod '{os.path.basename(env.OUT_MOD)}', tick "
                 + ", ".join(files) + " and keep it at the bottom")

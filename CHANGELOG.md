@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.9.6-beta (2026-12-17)
+- **Vortex support.** The Tailor now works with a Vortex-managed Skyrim SE modpack as well as MO2. At the first
+  start, pick either your MO2 folder or your Vortex staging (cache) folder - the one holding
+  `__vortex_staging_folder` and `vortex.deployment.msgpack` (for example `F:\Mods\skyrim\vortex_cache`). The game
+  folder and the deployed files are read from Vortex's deployment file, the profile (`plugins.txt` /
+  `loadorder.txt`) from Vortex's profile folder. Command line:
+  `python tailor.py setup "<Vortex cache folder>" [--profile NAME]`.
+- **How the output mod works under Vortex.** Vortex has no virtual file system, so there is no MO2-style
+  "enable the mod": the Tailor keeps its output mod `UBE Tailor Output` in the Vortex staging folder and mirrors
+  it into the deployed game folder itself (hardlinks where possible). BodySlide and the game therefore see the
+  projects and `UBE Tailor.esp` directly, and a BodySlide started from the Tailor sees newly converted projects
+  at once (no F5 / restart dance). Files the Tailor mirrors are its own: editing a mirrored copy in the game
+  folder by hand (Outfit Studio) is copied back into the staging folder on the next mirror instead of being
+  overwritten. Vortex's own Deploy does not remove these mirrored files.
+- **Load order under Vortex.** While Vortex is open it rewrites `plugins.txt` / `loadorder.txt` itself, so the
+  Tailor only ticks `UBE Tailor.esp` while Vortex is closed (then it also keeps the game's copies in
+  `%LOCALAPPDATA%\Skyrim Special Edition` in step), and its bar tells you to close Vortex and let it tick the
+  plugin. If a later Vortex deploy or LOOT sort drops the plugin, press **Scan** in the Tailor (with Vortex
+  closed) and it ticks it again at the bottom.
+- Everything else is unchanged: same conversions, patch, health check and languages; MO2 setups keep working as
+  before (existing settings files are read as MO2).
+
 ## 0.9.5-beta (2026-11-24)
 - **Copy report**: copies a short report folded in a Nexus [spoiler] (one line in a comment until clicked) and saves
   the whole one as "UBE Tailor report.txt" next to the Tailor (the folder opens), to attach on GitHub or Discord.

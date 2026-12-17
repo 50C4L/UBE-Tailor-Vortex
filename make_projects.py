@@ -1140,6 +1140,7 @@ def main(argv):
             failed.append((base, repr(e)))
             print(f"!! {base}: {e!r}")
         write_group(made)
+    env.deploy_output()                              # Vortex: the new projects go into the game folder
     print(f"done: {len(made)} projects, {len(failed)} failed")
     for b, e in failed:
         print("   failed:", b, e)

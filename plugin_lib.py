@@ -15,6 +15,16 @@ def plugin_locations():
     """{plugin file name lower: winning path} for every plugin file the game sees (game Data, mods, overwrite)."""
     loc = {}
     exts = (".esp", ".esm", ".esl")
+    if getattr(env, "BACKEND", None) == "vortex":
+        # the deployment file names the winning staging file of every deployed plugin; plugins that are not
+        # deployed by Vortex (the game's own, and the Tailor's mirrored output) are found in the game folder
+        for name, path in env.deployment_index()["plugins"].items():
+            loc[name] = path if os.path.isfile(path) else os.path.join(env.DATA, name)
+        if env.DATA and os.path.isdir(env.DATA):
+            for f in os.listdir(env.DATA):
+                if f.lower().endswith(exts):
+                    loc.setdefault(f.lower(), os.path.join(env.DATA, f))
+        return loc
     # lowest priority first, later ones win: game Data, mods from the bottom of modlist.txt up, overwrite
     for d in [env.DATA] + [os.path.join(env.MODS, m) for m in reversed(env.enabled_mods())] + [env.OVERWRITE]:
         if d and os.path.isdir(d):

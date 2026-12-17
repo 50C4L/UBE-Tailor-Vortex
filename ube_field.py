@@ -41,7 +41,7 @@ def inputs():
     rn, ro = env.conversion_ref()
     if not rn:
         raise MissingReference("UBE's 'Conversion references' (3BA to UBE 2.0) are not installed. Download the "
-                               "optional file 'Conversion references' from the UBE 2.0 page and install it in MO2.")
+                               f"optional file 'Conversion references' from the UBE 2.0 page and install it in {env.MANAGER}.")
     t3 = env.t3_ref()
     if not t3:
         raise MissingReference("CBBE 3BA (3BBB) is not installed or not enabled (CBBE 3BA Ref.nif not found).")

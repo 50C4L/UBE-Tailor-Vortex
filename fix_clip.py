@@ -464,6 +464,7 @@ def fix_many(sets, presets, workers=6, on=None, stop=None, write=True, again=Fal
                 tc.save_db(db)
     if write:
         tc.save_db(db)
+        env.deploy_output()                          # Vortex: the fixed projects go into the game folder
     return results
 
 

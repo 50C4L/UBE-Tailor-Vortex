@@ -6,7 +6,7 @@ Your 3BA / CBBE outfits, made for the **UBE 2.0** body. UBE Tailor turns them in
 the outfit is fitted to the UBE shape, gets every UBE body slider and UBE's bone weights - plus one small plugin,
 `UBE Tailor.esp`, so UBE characters wear the converted meshes. You build them in BodySlide like any other outfit.
 
-Works with any **Mod Organizer 2** modpack for **Skyrim Special Edition / AE**.
+Works with any **Mod Organizer 2** or **Vortex** modpack for **Skyrim Special Edition / AE**.
 
 ## What it does
 - Finds every outfit in your load order that UBE races can wear, and shows what is converted and what is not.
@@ -24,7 +24,7 @@ Works with any **Mod Organizer 2** modpack for **Skyrim Special Edition / AE**.
 | | |
 |---|---|
 | [UBE 2.0](https://www.nexusmods.com/skyrimspecialedition/mods/92989) | the body, with `UBE_AllRace.esp` enabled |
-| UBE **Conversion references** | optional file on the [UBE 2.0 files page](https://www.nexusmods.com/skyrimspecialedition/mods/92989?tab=files) - install it in MO2 like any mod |
+| UBE **Conversion references** | optional file on the [UBE 2.0 files page](https://www.nexusmods.com/skyrimspecialedition/mods/92989?tab=files) - install it in your mod manager like any mod |
 | [CBBE 3BA (3BBB)](https://www.nexusmods.com/skyrimspecialedition/mods/30174) | your 3BA outfits need it anyway |
 | [BodySlide and Outfit Studio](https://www.nexusmods.com/skyrimspecialedition/mods/201) | to build the converted outfits |
 | optional: [RaceMenu](https://www.nexusmods.com/skyrimspecialedition/mods/19080), [OBody NG](https://www.nexusmods.com/skyrimspecialedition/mods/77016) | body morphs / presets in game |
@@ -34,27 +34,40 @@ for anything missing, opens the official page - **it never downloads anything by
 
 ## Install
 1. Unpack the zip anywhere outside the game folder, for example `D:\Modding\UBE Tailor`.
-2. **Add it to MO2 (important):** in MO2 click the gears icon (*Modify Executables*), **+**, *Add from file*, and
-   pick `python\pythonw.exe` in the UBE Tailor folder. Title: `UBE Tailor`, Arguments: `-s -E tailor_gui.py`,
+2. **MO2:** add it to MO2 (important): in MO2 click the gears icon (*Modify Executables*), **+**, *Add from file*,
+   and pick `python\pythonw.exe` in the UBE Tailor folder. Title: `UBE Tailor`, Arguments: `-s -E tailor_gui.py`,
    Start in: the UBE Tailor folder. Always start the Tailor from MO2: then it and BodySlide see all your mods.
+   **Vortex:** no setup in Vortex is needed. Start `UBE Tailor.bat` (or the .exe) directly - the Tailor reads your
+   deployed game folder and Vortex staging folder from disk. At the first start it asks for the folder: pick your
+   Vortex **staging (cache) folder** - the one holding `__vortex_staging_folder` and
+   `vortex.deployment.msgpack` (by default next to your downloads, for example `F:\Mods\skyrim\vortex_cache`) -
+   and your Vortex profile. From the command line: `python tailor.py setup "<path to the Vortex cache folder>"`.
 
 ## Use
 **Picture guide:** [How to use UBE Tailor](docs/how-to-use-ube-tailor.png) - every step in one picture.
 
-1. **Start UBE Tailor from MO2** and pick your MO2 folder (the one with `ModOrganizer.exe` / `ModOrganizer.ini`).
-2. **Requirements**: install what the screen shows as missing, press *Check again*.
+1. **Start UBE Tailor** (from MO2, or directly under Vortex) and pick your modpack folder - your MO2 folder
+   (the one with `ModOrganizer.exe` / `ModOrganizer.ini`) or your Vortex staging (cache) folder.
+2. **Requirements**: install what the screen shows as missing (in Vortex: install and deploy), press *Check again*.
 3. Pick your **UBE preset** (top right) - the one you build your UBE body with.
 4. Tick outfits and press **Convert selected**. Pieces of the same outfit come along on their own.
-5. **Close MO2** (or start the Tailor from MO2) and press **Scan**: the Tailor enables its mod
-   `UBE Tailor Output` and ticks `UBE Tailor.esp` at the end of your load order. While MO2 is open on its own the
-   Tailor does not touch your profile; then press F5 in MO2, enable `UBE Tailor Output` and tick `UBE Tailor.esp`.
-6. **BodySlide** (from MO2): group **UBE Auto Conversions**, your UBE preset, tick *Build Morphs*, **Batch Build**.
+5. Press **Scan**: the Tailor enables its mod `UBE Tailor Output` and ticks `UBE Tailor.esp` at the end of your
+   load order. Under MO2 that happens with MO2 closed (or started from MO2); while MO2 is open on its own the
+   Tailor does not touch your profile - press F5 in MO2, enable `UBE Tailor Output` and tick `UBE Tailor.esp`.
+   Under Vortex the Tailor mirrors its output mod into the game folder itself and ticks the plugin while Vortex
+   is closed; while Vortex is open it waits and asks you to close it. If a later Vortex deploy or LOOT sort drops
+   `UBE Tailor.esp` from the load order, close Vortex and press **Scan** - the Tailor ticks it again.
+6. **BodySlide**: group **UBE Auto Conversions**, your UBE preset, tick *Build Morphs*, **Batch Build**.
+   (Under Vortex the Tailor's BodySlide button starts it directly; the projects are already in the game folder.)
 7. Back in the Tailor press **Scan** again: every built piece now uses its UBE mesh. Play.
 
 Close the game while the Tailor works. The gold *Next:* lines in the log always say what to do next.
 
 ## Where things go
-- Projects and the plugin: the mod `UBE Tailor Output` in your MO2 mods folder (one mod; disable it to undo).
+- Projects and the plugin: the mod `UBE Tailor Output` - in your MO2 mods folder, or in your Vortex staging
+  folder (one mod; disable/delete it to undo - under Vortex the Tailor then also removes its mirrored files from
+  the game folder on the next start; the BodySlide-built meshes in `meshes\!UBE` stay harmless leftovers until
+  you delete them).
 - Settings, cache and backups of every profile file the Tailor changes: `%LOCALAPPDATA%\UBE Tailor`.
 
 ## Why are there two versions (0.9.0 and 0.9.1)?

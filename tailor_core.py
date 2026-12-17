@@ -729,10 +729,14 @@ def repoint(dry=False, items=None):
     placed = merged_patch.place_in_load_order([r[0] for r in res])
     summary = "patch rebuilt: " + ", ".join(f"{f} ({n} mods, {a} armor addons)" for f, n, _o, a, _m in res)
     ms = merged_patch.mo2_status()
-    if not placed and (not ms["mod"] or ms["unticked"]):     # only when MO2 really still needs something ticked
-        summary += (" - MO2 is open: close it and press Scan again, or press F5 in MO2, enable the mod '"
-                    + os.path.basename(env.OUT_MOD) + "' and tick " + ", ".join(r[0] for r in res)
-                    + " at the bottom of the load order")
+    if not placed and (not ms["mod"] or ms["unticked"]):     # only when the manager really still needs a tick
+        if getattr(env, "BACKEND", None) == "vortex":
+            summary += (" - Vortex is open: close it and press Scan again (the Tailor then ticks "
+                        + ", ".join(r[0] for r in res) + " at the bottom of the load order itself)")
+        else:
+            summary += (" - MO2 is open: close it and press Scan again, or press F5 in MO2, enable the mod '"
+                        + os.path.basename(env.OUT_MOD) + "' and tick " + ", ".join(r[0] for r in res)
+                        + " at the bottom of the load order")
     lines.append(summary)
     return "\n".join(lines)
 
@@ -764,7 +768,7 @@ def _convert_one(job):
 def project_sources():
     """{output mesh base, lower-case: source nif} of the 3BA/CBBE BodySlide projects in enabled mods.
     Used for outfits that were never built (the mod ships only the BodySlide project). Cached per mod list."""
-    ml = os.path.join(env.PROFILE, "modlist.txt")
+    ml = env.mods_key_path()
     st = os.stat(ml)
     key = [st.st_mtime, st.st_size]
     cache = os.path.join(env.WORK, "tailor_projects.json")
@@ -1031,6 +1035,7 @@ def convert(bases, workers=6, on=None, stop=None, prep=None):
             failed.extend(retry)
     mp.write_group(made)
     save_db(db)
+    env.deploy_output()                              # Vortex: the new projects go into the game folder
     return made, failed
 
 

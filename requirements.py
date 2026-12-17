@@ -48,10 +48,16 @@ def check():
                     "https://github.com/BadDogSkyrim/PyNifly/releases",
                     "Download the release zip and put its 'io_scene_nifly' folder into a folder named 'pynifly' "
                     "next to UBE Tailor (or install it in Blender)."))
+    mgr = env.MANAGER
+    inst = "and deploy" if getattr(env, "BACKEND", None) == "vortex" else "and tick its plugin"
     if not env.READY:
-        out.append(Item("modpack", "Your Mod Organizer 2 modpack", "required", False,
-                        "; ".join(env.problems(env.L)) if env.L else "not chosen yet", "",
-                        "Pick the folder that holds ModOrganizer.exe / ModOrganizer.ini."))
+        pick = ("Pick your Vortex staging (cache) folder - the one with __vortex_staging_folder "
+                "and vortex.deployment.msgpack." if getattr(env, "BACKEND", None) == "vortex"
+                else "Pick the folder that holds ModOrganizer.exe / ModOrganizer.ini, or your Vortex staging "
+                     "(cache) folder." if getattr(env, "BACKEND", None) is None
+                else "Pick the folder that holds ModOrganizer.exe / ModOrganizer.ini.")
+        out.append(Item("modpack", f"Your {mgr} modpack", "required", False,
+                        "; ".join(env.problems(env.L)) if env.L else "not chosen yet", "", pick))
         return out
     out.append(game_item())
     parts = [env.ube_part(f) for _k, _p, f in env.UBE_PARTS]
@@ -60,19 +66,19 @@ def check():
     out.append(Item("ube", "UBE 2.0 body (BodySlide files + UBE_AllRace.esp)", "required", ube_files and ube_esp,
                     ("BodySlide files " + ("found" if ube_files else "missing")) + ", " +
                     (f"{env.UBE_PLUGIN} " + ("enabled" if ube_esp else "not enabled")),
-                    NEXUS + "92989", "Install UBE 2.0 in MO2 and tick UBE_AllRace.esp."))
+                    NEXUS + "92989", f"Install UBE 2.0 in {mgr} {inst} UBE_AllRace.esp."))
     rn, _ro = env.conversion_ref()
     out.append(Item("refs", "UBE 'Conversion references' (3BA to UBE 2.0)", "required", bool(rn),
                     rn or "'3BA to UBE 2.0' reference not found",
                     NEXUS + "92989?tab=files",
                     "On the UBE 2.0 page, Files tab, download the optional file 'Conversion references' and "
-                    "install it in MO2 like any mod."))
+                    f"install it in {mgr} like any mod."))
     t3 = env.t3_ref()
     out.append(Item("3ba", "CBBE 3BA (3BBB) reference body", "required", bool(t3), t3 or "CBBE 3BA Ref.nif not found",
-                    NEXUS + "30174", "Install CBBE 3BA in MO2 (your 3BA outfits need it anyway)."))
+                    NEXUS + "30174", f"Install CBBE 3BA in {mgr} (your 3BA outfits need it anyway)."))
     bs = env.bodyslide_exe()
     out.append(Item("bodyslide", "BodySlide and Outfit Studio", "required", bool(bs), bs or "BodySlide x64.exe not found",
-                    NEXUS + "201", "Install BodySlide in MO2. You build the converted outfits with it (Batch Build)."))
+                    NEXUS + "201", f"Install BodySlide in {mgr}. You build the converted outfits with it (Batch Build)."))
     on = {p.lower() for p in env.enabled_plugins()}
     mods = {m.lower() for m in env.enabled_mods()}
     rm = any("racemenu" in p for p in on) or env.find(os.path.join("SKSE", "Plugins", "skee64.dll")) is not None
@@ -109,7 +115,7 @@ def game_item():
     name = "Skyrim version"
     if ed is None:
         return Item("game", name, "info", False,
-                    "UBE Tailor could not read the game's version (no SkyrimSE.exe in the game folder MO2 uses).",
+                    f"UBE Tailor could not read the game's version (no SkyrimSE.exe in the game folder {env.MANAGER} uses).",
                     "", "Which Skyrim does this modpack run? Pick it below - the Tailor remembers it.")
     label = f"Skyrim {'Special Edition' if ed == 'SE' else 'Anniversary Edition'} {ver}".rstrip() + f" ({ed})"
     v = env.game_version()
@@ -122,7 +128,7 @@ def game_item():
                         f"which this game version loads only with BEES - without it they can crash the game: "
                         + ", ".join(new[:8]) + (" ..." if len(new) > 8 else ""),
                         NEXUS + "106441",
-                        "Install 'Backported Extended ESL Support' (BEES, needs SKSE) in MO2. UBE Tailor's own "
+                        f"Install 'Backported Extended ESL Support' (BEES, needs SKSE) in {env.MANAGER}. UBE Tailor's own "
                         "plugin uses the SE format and does not need it.")
     return Item("game", name, "info", True, label + (" - can load every plugin of this modpack" if old_runtime
                                                     else ""), "", "", chip=f"{ed} {ver}".strip())

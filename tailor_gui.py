@@ -1,7 +1,8 @@
 # UBE Tailor - Copyright (C) 2026 Desertravel. Licensed under the GNU GPL v3 or later (see LICENSE).
 """UBE Tailor window: pick outfits, convert them to UBE BodySlide projects, grade the fit, patch the plugins.
-Start it with "UBE Tailor.bat" or from MO2's executables. The final Batch Build is done
-in BodySlide. On the first start it asks for the Mod Organizer 2 modpack and shows what is installed / missing.
+Start it with "UBE Tailor.bat" or from MO2's executables; under Vortex it runs against the deployed game folder.
+The final Batch Build is done in BodySlide. On the first start it asks for the modpack (MO2 or Vortex) and shows
+what is installed / missing.
 """
 import os
 import queue
@@ -80,7 +81,10 @@ def apply_theme(root):
 GROUP_NAME = "UBE Auto Conversions"   # make_projects.GROUP (not imported here: it needs PyNifly)
 BUILD_STEPS = (f"close the Tailor, press F5 in MO2, start BodySlide from MO2, pick the group "
                f"'{GROUP_NAME}' and your preset, tick Build Morphs, press Batch Build. Then open the Tailor again: it "
-               "scans by itself.")
+               "scans by itself." if getattr(env, "BACKEND", None) != "vortex" else
+               f"press BodySlide here (or start it any way you like - the Tailor mirrors its projects into the "
+               f"game folder, so BodySlide sees them at once), pick the group '{GROUP_NAME}' and your preset, tick "
+               "Build Morphs, press Batch Build. The Tailor scans by itself when BodySlide closes.")
 
 
 class App:
@@ -107,8 +111,8 @@ class App:
         ttk.Label(names, text="Turns 3BA outfits into UBE BodySlide projects", style="Sub.TLabel").pack(anchor="w")
         side = ttk.Frame(head)
         side.pack(side="left", padx=(24, 0))
-        ttk.Label(side, style="Sub.TLabel", text=f"{os.path.basename(env.INSTANCE)}  ·  profile {env.L['profile_name']}"
-                  ).pack(anchor="w")
+        ttk.Label(side, style="Sub.TLabel", text=f"{env.L.get('label') or os.path.basename(env.INSTANCE)}"
+                  f"  ·  profile {env.L['profile_name']}").pack(anchor="w")
         links = ttk.Frame(side)
         links.pack(anchor="w", pady=(4, 0))
         ttk.Button(links, text="Modpack...", command=lambda: SetupWindow(root)).pack(side="left", padx=(0, 6))
@@ -229,8 +233,10 @@ class App:
         root.after(200, self.do_scan)
 
     def new_projects(self):
-        """Project files made since MO2 started the Tailor: a BodySlide started from here cannot see them."""
-        if self.osp_at_start is None or not env.inside_mo2():
+        """Project files made since MO2 started the Tailor: a BodySlide started from here cannot see them.
+        (Vortex has no virtual file system - BodySlide reads the real game folder, which the Tailor mirrors
+        its projects into, so new projects are visible at once.)"""
+        if self.osp_at_start is None or getattr(env, "BACKEND", None) == "vortex" or not env.inside_mo2():
             return set()
         return tc.project_files() - self.osp_at_start
 
@@ -242,7 +248,8 @@ class App:
                 f"({why}). Close BodySlide when it is done - the Tailor then scans by itself.")
 
     def do_bodyslide(self):
-        """Open BodySlide (through MO2, so it sees the mods); when it is closed the Tailor scans again (watch)."""
+        """Open BodySlide (through MO2, or directly under Vortex, so it sees the mods); when it is closed the
+        Tailor scans again (watch)."""
         if tc.running("SkyrimSE.exe"):
             messagebox.showwarning("UBE Tailor", "The game is running. Close it first.")
             return
@@ -265,19 +272,19 @@ class App:
         else:
             messagebox.showinfo("UBE Tailor", msg)
 
-    # ------------------------------------------------------------ MO2: output mod + plugin, BodySlide closing
+    # ------------------------------------------------------------ the manager: output mod + plugin, BodySlide closing
     def prepare_output(self):
-        """First start: make the output mod with an empty UBE Tailor.esp, so MO2 lists both at once; then keep
-        watching MO2 and BodySlide."""
+        """First start: make the output mod with an empty UBE Tailor.esp, so the manager lists both at once; then
+        keep watching the manager and BodySlide."""
         import merged_patch
-        if merged_patch.ensure_plugin():
+        if merged_patch.ensure_plugin(log=self.say):
             self.say(f"Made the mod '{os.path.basename(env.OUT_MOD)}' with an empty UBE Tailor.esp - the Tailor fills "
                      "it when you convert outfits.")
         threading.Thread(target=self.watch, daemon=True).start()
 
     def watch(self):
-        """Every 3 s: does MO2 have the output mod and plugin ticked, and has BodySlide just been closed (then the
-        Tailor scans again, so the patch uses what BodySlide built)."""
+        """Every 3 s: does the manager have the output mod and plugin ticked, and has BodySlide just been closed
+        (then the Tailor scans again, so the patch uses what BodySlide built)."""
         import merged_patch
         was = was_os = False
         while True:
@@ -297,26 +304,32 @@ class App:
             time.sleep(3)
 
     def show_mo2(self, st):
-        """MO2 closed: enable the mod / tick the plugin ourselves. MO2 open: it would overwrite that, so show a bar
-        that says what to tick, and wait until the user did it."""
+        """Manager closed: enable the mod / tick the plugin ourselves. Manager open: it would overwrite that, so
+        show a bar that says what to do, and wait until it is done. (Under Vortex the output mod needs no ticking
+        in Vortex itself - the Tailor mirrors it into the game folder; only its plugin must end up in the load
+        order, which Vortex rewrites while it is open.)"""
         import merged_patch
+        vortex = getattr(env, "BACKEND", None) == "vortex"
         name = os.path.basename(env.OUT_MOD)
-        need = ([f"the mod '{name}' (left side)"] if not st["mod"] else []) + \
-               ([f"the plugin {', '.join(st['unticked'])} (right side, at the bottom)"] if st["unticked"] else [])
+        need = (([] if vortex else [f"the mod '{name}' (left side)"] if not st["mod"] else []) +
+                [f"the plugin {', '.join(st['unticked'])} (right side, at the bottom)"] if st["unticked"] else [])
         if need and not st["mo2"] and not self.busy and env.can_edit_profile():
             if merged_patch.place_in_load_order(st["files"]):
-                self.say(f"Enabled the mod '{name}' in MO2 and ticked {', '.join(st['files'])} at the end of the "
-                         "load order.")
+                self.say(f"Ticked {', '.join(st['files'])} at the end of the load order"
+                         + ("." if vortex else f" and enabled the mod '{name}' in MO2."))
                 need = []
         if need:
-            self.mo2_bar["text"] = ("⚠  In MO2: press F5, then tick " if st["mo2"] else "⚠  Start MO2 and tick ") + \
-                " and ".join(need) + ". BodySlide and the game only see the Tailor's work then. The Tailor waits - " \
+            lead = ("⚠  Vortex is open: close it, and the Tailor ticks " if vortex and st["mo2"] else
+                    "⚠  In MO2: press F5, then tick " if st["mo2"] else
+                    "⚠  Start MO2 and tick ")
+            self.mo2_bar["text"] = lead + " and ".join(need) + \
+                ". BodySlide and the game only see the Tailor's work then. The Tailor waits - " \
                 "this bar goes away as soon as they are ticked."
             if not self.mo2_bar.winfo_ismapped():
                 self.mo2_bar.pack(fill="x", padx=14, pady=(2, 4), before=self._mid)
         elif self.mo2_bar.winfo_ismapped():
             self.mo2_bar.pack_forget()
-            self.say(f"MO2: the mod '{name}' and {', '.join(st['files'])} are ticked - ready.")
+            self.say(f"{env.MANAGER}: the mod '{name}' and {', '.join(st['files'])} are ticked - ready.")
 
     # ------------------------------------------------------------ the game: SE or AE
     def check_game(self):
@@ -585,7 +598,7 @@ class App:
         if os.path.basename(path).lower() in self.new_projects():
             messagebox.showinfo("UBE Tailor", (
                 "This project was made since you opened the Tailor, so an Outfit Studio started from here cannot "
-                f"see it.\n\nClose the Tailor, start Outfit Studio from MO2, then File > Load Project > '{name}'."))
+                f"see it.\n\nClose the Tailor, start Outfit Studio from {env.MANAGER}, then File > Load Project > '{name}'."))
             return
         ok, msg = env.launch_outfit_studio(name, path)
         self.say(msg)
@@ -685,7 +698,9 @@ class App:
                      "Skyrim " + (".".join(map(str, gv)) if gv else "version unknown"),
                      "BodySlide: " + (f"{os.path.basename(bs)} ({time.strftime('%Y-%m-%d', time.localtime(os.path.getmtime(bs)))})"
                                       f", add-ons {'yes' if env.bodyslide_reads_addons() else 'no'}" if bs else "not found"),
-                     f"Inside MO2: {'yes' if env.inside_mo2() else 'no'}",
+                     f"Manager: {env.MANAGER}" + (", inside its virtual file system" if env.inside_mo2() else
+                                                    ", deployed game folder (no virtual file system)"
+                                                    if getattr(env, "BACKEND", None) == "vortex" else ""),
                      f"Preset: {env.preset() or '-'}; Fix clipping presets: {', '.join(env.S.get('fix_presets') or []) or '-'}",
                      "Pieces: " + (self.counts(self.items) if self.items else "not scanned"), "", "Health check:"]
             try:
@@ -1077,6 +1092,9 @@ class App:
                         self.say(f"Patch {fname}: {n_mods} mods, {n_armo} outfits, {n_m} masters")
                     if merged_patch.place_in_load_order([r[0] for r in res]):
                         self.say("   ticked and placed at the end of the load order")
+                    elif getattr(env, "BACKEND", None) == "vortex":
+                        self.say("   <- Vortex is open: close it and press Scan (the Tailor ticks "
+                                 + ", ".join(r[0] for r in res) + " itself then)")
                     else:
                         self.say("   <- MO2 is open: press F5, tick " + ", ".join(r[0] for r in res)
                                  + " and keep it at the bottom of the load order")
@@ -1208,9 +1226,9 @@ def ask_edition(root):
     win.grab_set()
     ttk.Label(win, text="Which Skyrim does this modpack run?", style="Title.TLabel").pack(anchor="w")
     ttk.Label(win, style="Sub.TLabel", wraplength=460, justify="left",
-              text="UBE Tailor could not read the game's version (no SkyrimSE.exe in the game folder MO2 uses). "
-                   "You find it in MO2 or in the SKSE log. The Tailor remembers your answer.").pack(anchor="w",
-                                                                                                   pady=(4, 12))
+                  text="UBE Tailor could not read the game's version (no SkyrimSE.exe in the game folder "
+                       + env.MANAGER + " uses). You find it in " + env.MANAGER +
+                       " or in the SKSE log. The Tailor remembers your answer.").pack(anchor="w", pady=(4, 12))
     row = ttk.Frame(win)
     row.pack(anchor="w")
 
@@ -1230,13 +1248,14 @@ class WelcomeWindow:
     """First start (and the Guide button): who made the tool, what it does, and the way from start to playing."""
 
     STEPS = (
-        ("Pick your modpack", "Choose your Mod Organizer 2 folder. The Tailor reads everything else from MO2."),
+        ("Pick your modpack", "Choose your Mod Organizer 2 folder, or your Vortex staging (cache) folder. "
+                              "The Tailor reads everything else from the manager."),
         ("Check what you need", "The Tailor shows what is installed and what is missing (UBE 2.0, its Conversion "
                                 "references, CBBE 3BA, BodySlide). 'Download' only opens the official page."),
         ("Pick outfits and convert", "Tick outfits in the list and press 'Convert selected'. Whole outfits are "
                                      "converted together, and each piece gets a fit grade (A is best)."),
-        ("Build in BodySlide", "Start BodySlide from MO2, pick the group 'UBE Auto Conversions' and your UBE "
-                               "preset, tick 'Build Morphs' and press Batch Build."),
+        ("Build in BodySlide", "Start BodySlide (the Tailor's button does it right under Vortex), pick the group "
+                               "'UBE Auto Conversions' and your UBE preset, tick 'Build Morphs' and press Batch Build."),
         ("Scan, then play", "Back in the Tailor press Scan: the patch switches every built piece to its UBE "
                             "mesh. Close the Tailor and play."),
     )
@@ -1303,7 +1322,8 @@ def restart(root):
 
 
 class SetupWindow:
-    """Pick the Mod Organizer 2 modpack and profile. Saved in the settings; the tool then restarts."""
+    """Pick the modpack and profile: an MO2 instance folder or a Vortex staging (cache) folder. Saved in the
+    settings; the tool then restarts."""
 
     def __init__(self, root, first=False):
         self.root = root
@@ -1316,31 +1336,37 @@ class SetupWindow:
             win.transient(root)
         ttk.Label(win, text="Your modpack", style="Title.TLabel").pack(anchor="w")
         ttk.Label(win, style="Sub.TLabel", wraplength=700, justify="left",
-                  text="Pick the Mod Organizer 2 folder of your Skyrim SE modpack (the folder with ModOrganizer.exe "
-                       "or ModOrganizer.ini). Everything else is read from MO2's own settings.").pack(anchor="w")
+                  text="Pick the folder of your Skyrim SE modpack: the Mod Organizer 2 folder (with "
+                       "ModOrganizer.exe / ModOrganizer.ini), or the Vortex staging folder (the cache folder with "
+                       "__vortex_staging_folder and vortex.deployment.msgpack). Everything else is read from the "
+                       "manager's own settings.").pack(anchor="w")
         row = ttk.Frame(win)
         row.pack(fill="x", pady=(12, 4))
-        self.ini = ttk.Combobox(row, width=78)
-        guesses = env.guesses()
-        self.ini["values"] = [os.path.dirname(g) for g in guesses]
-        cur = env.S.get("ini")
-        self.ini.set(os.path.dirname(cur) if cur else (self.ini["values"][0] if guesses else ""))
-        self.ini.pack(side="left", fill="x", expand=True)
-        self.ini.bind("<<ComboboxSelected>>", lambda _e: self.refresh())
-        self.ini.bind("<FocusOut>", lambda _e: self.refresh())
+        self.folder = ttk.Combobox(row, width=78)
+        self._guesses = env.guess_layouts()
+        self.folder["values"] = [g.get("pick_dir") or "" for g in self._guesses]
+        cur = (env.S.get("vortex_staging") if env.S.get("manager") == "vortex" else
+               os.path.dirname(env.S.get("ini") or ""))
+        self.folder.set(cur or (self.folder["values"][0] if self._guesses else ""))
+        self.folder.pack(side="left", fill="x", expand=True)
+        self.folder.bind("<<ComboboxSelected>>", lambda _e: self.refresh())
+        self.folder.bind("<FocusOut>", lambda _e: self.refresh())
         ttk.Button(row, text="Browse...", command=self.browse).pack(side="left", padx=(6, 0))
         row2 = ttk.Frame(win)
         row2.pack(fill="x", pady=4)
         ttk.Label(row2, text="Profile", style="Sub.TLabel").pack(side="left")
         self.profile = ttk.Combobox(row2, width=30, state="readonly")
         self.profile.pack(side="left", padx=8)
+        self.profile.bind("<<ComboboxSelected>>", lambda _e: self.refresh())
         self.msg = tk.Label(win, text="", bg=BG, fg=MUTED, font=FONT, wraplength=700, justify="left", anchor="w")
         self.msg.pack(fill="x", pady=(8, 4))
         tk.Label(win, bg=BG, fg=MUTED, font=("Segoe UI", 9), wraplength=700, justify="left", anchor="w",
                  text=f"The Tailor writes its BodySlide projects and its plugin into one mod, '{env.OUTPUT_MOD_NAME}'. "
-                      "It adds that mod and its plugin to your profile only while MO2 is closed (or when MO2 "
-                      "started the Tailor), and copies each profile file it changes to "
-                      + os.path.join(env.HOME, "backups") + " first.").pack(fill="x", pady=(4, 8))
+                      "It adds that mod and its plugin to your profile only while the manager is closed (or when "
+                      "MO2 started the Tailor), and copies each profile file it changes to "
+                      + os.path.join(env.HOME, "backups") + " first. Under Vortex the output mod stays in the "
+                      "staging folder and is mirrored into the game folder, so BodySlide sees it without a "
+                      "virtual file system.").pack(fill="x", pady=(4, 8))
         btns = ttk.Frame(win)
         btns.pack(anchor="e", pady=(6, 0))
         self.ok = ttk.Button(btns, text="Use this modpack", command=self.save, style="Accent.TButton")
@@ -1351,51 +1377,67 @@ class SetupWindow:
         self.refresh()
 
     def browse(self):
-        d = filedialog.askdirectory(parent=self.win, title="Your Mod Organizer 2 folder")
+        d = filedialog.askdirectory(parent=self.win, title="Your MO2 folder, or your Vortex staging (cache) folder")
         if d:
-            self.ini.set(os.path.normpath(d))
+            self.folder.set(os.path.normpath(d))
             self.refresh()
 
+    def _with_profile(self, Lx, name):
+        if Lx.get("manager") == "vortex":
+            return env.vortex_layout(Lx.get("staging") or "", name or None)
+        return env.layout(Lx["ini"], name or None)
+
     def refresh(self):
-        inis = env.inis_in(self.ini.get()) if self.ini.get() else []
+        picked = self.folder.get().strip()
+        layouts = env.find_layouts(picked) if picked else []
         self.layout = None
-        if not inis:
+        if not layouts:
             self.profile["values"] = []
             self.profile.set("")
-            self.msg.config(text="No ModOrganizer.ini there.", fg=GRADE["C"])
+            self.msg.config(text="No ModOrganizer.ini and no Vortex staging folder (vortex.deployment.msgpack) "
+                                 "there.", fg=GRADE["C"])
             self.ok["state"] = "disabled"
             return
         try:
-            L = env.layout(inis[0])
-        except Exception as e:                       # unreadable ini
-            self.msg.config(text=f"Cannot read {inis[0]}: {e}", fg=GRADE["C"])
+            base = layouts[0]
+            profs = env.profiles(base)
+            self.profile["values"] = profs
+            same = (env.S.get("manager") == base.get("manager") and
+                    ((base.get("manager") == "vortex" and env.S.get("vortex_staging") == base.get("staging")) or
+                     env.S.get("ini") == base.get("ini")))
+            want = self.profile.get() or (env.S.get("profile") if same else "") or base.get("profile_name") or ""
+            chosen = want if want in profs else (profs[0] if profs else "")
+            self.profile.set(chosen)
+            L = self._with_profile(base, chosen)
+        except Exception as e:                       # unreadable ini / deployment
+            self.msg.config(text=f"Cannot read that modpack: {e}", fg=GRADE["C"])
             self.ok["state"] = "disabled"
             return
-        profs = env.profiles(L)
-        self.profile["values"] = profs
-        want = env.S.get("profile") if env.S.get("ini") == L["ini"] else L["profile_name"]
-        self.profile.set(want if want in profs else (profs[0] if profs else ""))
-        L = env.layout(inis[0], self.profile.get() or None)
         probs = env.problems(L)
         self.layout = L if not probs else None
+        mgr = "Vortex" if L.get("manager") == "vortex" else "Mod Organizer 2"
+        mods_label = "Staging" if L.get("manager") == "vortex" else "Mods"
         self.msg.config(text=("\n".join(probs) if probs else
-                              f"Game: {L['game']}\nMods: {L['mods']}\nProfile: {L['profile_name']}"),
+                              f"Manager: {mgr}\nGame: {L['game']}\n{mods_label}: {L['mods']}\n"
+                              f"Profile: {L['profile_name']}"),
                         fg=GRADE["C"] if probs else FG)
         self.ok["state"] = "normal" if self.layout else "disabled"
-        self.profile.bind("<<ComboboxSelected>>", lambda _e: self.refresh_profile(inis[0]))
-
-    def refresh_profile(self, ini):
-        env.S["profile"] = self.profile.get()
-        env.S["ini"] = env.layout(ini)["ini"]
-        self.refresh()
 
     def save(self):
         if not self.layout:
             return
         s = env.load_settings()
-        if s.get("ini") != self.layout["ini"]:
+        changed = ((self.layout.get("manager") == "vortex" and s.get("vortex_staging") != self.layout["staging"]) or
+                   (self.layout.get("manager") != "vortex" and s.get("ini") != self.layout["ini"]))
+        if changed:
             s.pop("preset", None)                    # presets belong to a modpack
-        s.update(ini=self.layout["ini"], profile=self.layout["profile_name"])
+        if self.layout.get("manager") == "vortex":
+            s.update(manager="vortex", vortex_staging=self.layout["staging"],
+                     profile=self.layout["profile_name"])
+            s.pop("ini", None)
+        else:
+            s.update(manager="mo2", ini=self.layout["ini"], profile=self.layout["profile_name"])
+            s.pop("vortex_staging", None)
         env.save_settings(s)
         restart(self.root)
 
@@ -1414,7 +1456,7 @@ class RequirementsWindow:
         ttk.Label(self.win, text="What UBE Tailor needs", style="Title.TLabel").pack(anchor="w")
         ttk.Label(self.win, style="Sub.TLabel", wraplength=760, justify="left",
                   text="The Tailor checked your PC and your modpack. For anything missing, 'Download' opens its "
-                       "official page in your browser - you download and install it yourself (in MO2), then press "
+                       f"official page in your browser - you download and install it yourself (in {env.MANAGER}), then press "
                        "'Check again'. The Tailor never downloads anything on its own.").pack(anchor="w")
         self.show_all = tk.BooleanVar(value=first)
         ttk.Checkbutton(self.win, text="Show installed ones too", variable=self.show_all,
