@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.8-beta (2026-12-18)
+- **Meshes shipped under a `gnd\` folder are found.** Some mods (e.g. [COCO] Evelynn Halloween) ship their meshes as
+  `...\gnd\bra.nif` while their plugin points at `...\bra_1.nif`, which was never shipped, so those pieces showed as
+  "Mesh missing in the mod" and could not be converted - the mod's own BodySlide project still listed them, because
+  BodySlide builds from its ShapeData, not from the plugin's mesh paths. When the `_1`/`_0` mesh is nowhere (loose,
+  in a BSA or as a BodySlide project), the Tailor now also looks for the same mesh under a `gnd\` subfolder.
+
 ## 0.9.7-beta (2026-12-17)
 - **PyNifly still found when the Tailor is installed through Vortex.** Vortex's mod installer takes the bundled
   `io_scene_nifly` folder for a game Data root and flattens it to the mod root while installing, so the usual

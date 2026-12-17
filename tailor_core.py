@@ -57,6 +57,21 @@ def mesh_files(base):
     return ("",) if base.lower().endswith(".nif") else ("_1.nif", "_0.nif")
 
 
+def _gnd_variant(base):
+    """The same mesh under a 'gnd\\' subfolder, for mods that ship it there while their plugin points at the
+    usual '<base>_1.nif' path that was never shipped (e.g. 'Coco_Cloths\\Evelynn_Halloween\\bra_1.nif' in the
+    plugin, only '...\\Evelynn_Halloween\\gnd\\bra.nif' on disk). None when there is no folder to descend into."""
+    p = base.replace("/", "\\")
+    if p.lower().endswith(".nif"):
+        p = p[:-4]
+    if "\\" not in p:
+        return None
+    head, name = p.rsplit("\\", 1)
+    if head.lower() == "gnd" or head.lower().endswith("\\gnd"):
+        return None
+    return head + "\\gnd\\" + name + ".nif"
+
+
 def set_name_of(base):
     return "UBE Auto - " + re.sub(r"(?i)\.nif$", "", base).replace("/", "\\").replace("\\", " - ")
 
@@ -195,7 +210,10 @@ def mesh_exists(base):
     r = _RES.get("r")
     if r is None:
         r = _RES["r"] = Resolver()
-    return any(r.resolve(base + s)[0] for s in mesh_files(base))
+    if any(r.resolve(base + s)[0] for s in mesh_files(base)):
+        return True
+    v = _gnd_variant(base)          # shipped only under a 'gnd\' subfolder (see _gnd_variant)
+    return bool(v) and bool(r.resolve(v)[0])
 
 
 def project_files():
@@ -813,7 +831,8 @@ SOURCE_SIGS = {}                         # base -> signature of the source used 
 
 def source_sig(resolver, base):
     """(kind, path, meshes-relative name, signature) of the mesh the game uses for an outfit: _1.nif, or _0.nif
-    when the mod ships only that one. signature = [file, modified time, size] (the BSA's for a packed mesh), so a
+    when the mod ships only that one; failing both, the same mesh under a 'gnd\\' subfolder when the mod ships
+    it only there. signature = [file, modified time, size] (the BSA's for a packed mesh), so a
     mod update shows as a changed signature. kind None when the game has neither."""
     for w in mesh_files(base):
         rel = base + w
@@ -821,6 +840,12 @@ def source_sig(resolver, base):
         if kind:
             st = os.stat(src)
             return kind, src, rel, [os.path.normcase(src), int(st.st_mtime), st.st_size]
+    v = _gnd_variant(base)
+    if v:
+        kind, src = resolver.resolve(v)
+        if kind:
+            st = os.stat(src)
+            return kind, src, v, [os.path.normcase(src), int(st.st_mtime), st.st_size]
     return None, None, None, None
 
 
